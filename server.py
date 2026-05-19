@@ -504,8 +504,8 @@ def download_pdf(query: str, session_id: str = None):
         "Conduct attorney-level prior art validation",
         "Review structural differentiation opportunities",
         "Explore provisional filing pathways",
-        "Search deeper using Lens.org and Google Patents",
         "Map potential competitor claim overlap"
+        
     ]
 
     for a in actions:
@@ -540,6 +540,6 @@ def download_pdf(query: str, session_id: str = None):
         media_type="application/pdf",
         headers={
             "Content-Disposition":
-            "attachment; filename=patenthound_bloomberg_v16.pdf"
+            "attachment; filename=patenthound_intelligence_report_v16.pdf"
         }
     )

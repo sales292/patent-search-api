@@ -40,7 +40,7 @@ paid_sessions = set()
 # =========================================================
 @app.get("/")
 def home():
-    return {"status": "PatentHound Bloomberg Engine v16"}
+    return {"status": "PatentHound Intelligence Engine v16"}
 
 # =========================================================
 # QUERY ENRICHMENT
@@ -168,7 +168,7 @@ def create_checkout():
             "price_data": {
                 "currency": "gbp",
                 "product_data": {
-                    "name": "PatentHound Bloomberg Intelligence Report"
+                    "name": "PatentHound Intelligence Report"
                 },
                 "unit_amount": 899,
             },
@@ -377,7 +377,7 @@ def download_pdf(query: str, session_id: str = None):
     # =====================================================
     p.setFont("Helvetica-Bold", 19)
 
-    p.drawString(50, y, "PatentHound Bloomberg Intelligence")
+    p.drawString(50, y, "PatentHound Intelligence Report")
 
     y -= 18
 

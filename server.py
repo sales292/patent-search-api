@@ -33,7 +33,8 @@ app.add_middleware(
 # =========================================================
 stripe.api_key = os.getenv("STRIPE_SECRET_KEY")
 
-paid_sessions = set()
+# STORE PAID SESSIONS + LOCKED QUERY
+paid_sessions = {}
 
 # =========================================================
 # HOME
@@ -110,6 +111,22 @@ def analyze(query: str, session_id: str = None):
 
     paid = session_id in paid_sessions
 
+    # =====================================================
+    # LOCK PAID SESSION TO ORIGINAL QUERY
+    # =====================================================
+    if paid:
+
+        locked_query = paid_sessions.get(session_id)
+
+        if locked_query != query.lower().strip():
+
+            return {
+                "error": (
+                    "This payment is linked to a different invention idea. "
+                    "Please start a new analysis for a new report."
+                )
+            }
+
     enriched = enrich_query(query)
 
     raw = patent_search(enriched)
@@ -134,6 +151,9 @@ def analyze(query: str, session_id: str = None):
 
     risk = risk_level(avg)
 
+    # =====================================================
+    # LOCK RESULTS BEFORE PAYMENT
+    # =====================================================
     if not paid:
 
         results = [
@@ -159,7 +179,11 @@ def analyze(query: str, session_id: str = None):
 # STRIPE CHECKOUT
 # =========================================================
 @app.post("/create-checkout")
-def create_checkout():
+async def create_checkout(request: Request):
+
+    body = await request.json()
+
+    query = body.get("query", "").strip()
 
     session = stripe.checkout.Session.create(
         payment_method_types=["card"],
@@ -174,6 +198,11 @@ def create_checkout():
             },
             "quantity": 1,
         }],
+
+        metadata={
+            "query": query
+        },
+
         success_url="https://patenthound.co.uk/patent-analyzer?session_id={CHECKOUT_SESSION_ID}",
         cancel_url="https://patenthound.co.uk/patent-analyzer"
     )
@@ -190,10 +219,14 @@ async def stripe_webhook(request: Request):
 
     if event.get("type") == "checkout.session.completed":
 
-        sid = event["data"]["object"].get("id")
+        session = event["data"]["object"]
 
-        if sid:
-            paid_sessions.add(sid)
+        sid = session.get("id")
+
+        query = session.get("metadata", {}).get("query")
+
+        if sid and query:
+            paid_sessions[sid] = query.lower().strip()
 
     return {"status": "ok"}
 
@@ -203,16 +236,39 @@ async def stripe_webhook(request: Request):
 @app.get("/verify-payment")
 def verify_payment(session_id: str):
 
-    return {"paid": session_id in paid_sessions}
+    if session_id in paid_sessions:
+
+        return {
+            "paid": True,
+            "query": paid_sessions[session_id]
+        }
+
+    return {"paid": False}
 
 # =========================================================
-# PDF ENGINE V16
+# PDF ENGINE
 # =========================================================
 @app.get("/download-pdf")
 def download_pdf(query: str, session_id: str = None):
 
+    # =====================================================
+    # VERIFY SESSION
+    # =====================================================
     if session_id not in paid_sessions:
         return {"error": "Payment required"}
+
+    # =====================================================
+    # VERIFY ORIGINAL QUERY
+    # =====================================================
+    locked_query = paid_sessions.get(session_id)
+
+    if locked_query != query.lower().strip():
+
+        return {
+            "error": (
+                "This report is linked to a different invention idea."
+            )
+        }
 
     buffer = BytesIO()
 
@@ -226,6 +282,7 @@ def download_pdf(query: str, session_id: str = None):
     # HELPERS
     # =====================================================
     def ensure_space(required=120):
+
         nonlocal y
 
         if y < required:
@@ -233,6 +290,7 @@ def download_pdf(query: str, session_id: str = None):
             y = height - 55
 
     def title(text):
+
         nonlocal y
 
         ensure_space()
@@ -245,6 +303,7 @@ def download_pdf(query: str, session_id: str = None):
         y -= 24
 
     def divider():
+
         nonlocal y
 
         p.setStrokeColorRGB(0.85, 0.85, 0.85)
@@ -254,6 +313,7 @@ def download_pdf(query: str, session_id: str = None):
         y -= 20
 
     def text_block(text, size=10, width_limit=490, leading=14):
+
         nonlocal y
 
         p.setFont("Helvetica", size)
@@ -274,32 +334,32 @@ def download_pdf(query: str, session_id: str = None):
 
         ensure_space(170)
 
-        # metric label
         p.setFont("Helvetica-Bold", 11)
+
         p.setFillColorRGB(0, 0, 0)
 
         p.drawString(50, y, label)
 
         y -= 20
 
-        # background
         p.setFillColorRGB(0.92, 0.92, 0.92)
+
         p.roundRect(50, y, 400, 14, 5, fill=1, stroke=0)
 
-        # fill
         p.setFillColorRGB(*color)
+
         p.roundRect(50, y, value * 4, 14, 5, fill=1, stroke=0)
 
-        # score
         p.setFillColorRGB(0, 0, 0)
+
         p.setFont("Helvetica-Bold", 10)
 
         p.drawString(460, y + 3, f"{value}/100")
 
         y -= 24
 
-        # insight
         p.setFont("Helvetica", 9)
+
         p.setFillColorRGB(0.35, 0.35, 0.35)
 
         lines = simpleSplit(insight, "Helvetica", 9, 490)
@@ -316,17 +376,16 @@ def download_pdf(query: str, session_id: str = None):
 
         ensure_space(170)
 
-        # card bg
         p.setFillColorRGB(0.96, 0.96, 0.96)
+
         p.roundRect(45, y - 72, 520, 90, 8, fill=1, stroke=0)
 
-        # title
         p.setFillColorRGB(0, 0, 0)
+
         p.setFont("Helvetica-Bold", 11)
 
         p.drawString(60, y, title_text)
 
-        # score badge
         badge_color = (
             (0.2, 0.75, 0.3)
             if score < 40 else
@@ -345,7 +404,6 @@ def download_pdf(query: str, session_id: str = None):
 
         p.drawCentredString(492, y - 1, f"{score}% match")
 
-        # description
         p.setFillColorRGB(0.2, 0.2, 0.2)
 
         yy = y - 22
@@ -353,10 +411,11 @@ def download_pdf(query: str, session_id: str = None):
         p.setFont("Helvetica", 10)
 
         for line in simpleSplit(desc, "Helvetica", 10, 430):
+
             p.drawString(60, yy, line)
+
             yy -= 14
 
-        # link
         p.setFillColorRGB(0.2, 0.4, 0.9)
 
         p.drawString(60, yy - 6, "View prior art →")
@@ -504,8 +563,8 @@ def download_pdf(query: str, session_id: str = None):
         "Conduct attorney-level prior art validation",
         "Review structural differentiation opportunities",
         "Explore provisional filing pathways",
+        "Search deeper using Lens.org and Google Patents",
         "Map potential competitor claim overlap"
-        
     ]
 
     for a in actions:
@@ -540,6 +599,6 @@ def download_pdf(query: str, session_id: str = None):
         media_type="application/pdf",
         headers={
             "Content-Disposition":
-            "attachment; filename=patenthound_intelligence_report_v16.pdf"
+            "attachment; filename=patenthound_intelligence_report.pdf"
         }
     )

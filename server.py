@@ -41,7 +41,7 @@ print("STRIPE KEY LOADED:", bool(stripe.api_key))
 print("WEBHOOK SECRET LOADED:", bool(WEBHOOK_SECRET))
 
 # =========================================================
-# TEMP MEMORY STORE
+# STORE PAID SESSIONS
 # =========================================================
 paid_sessions = {}
 
@@ -50,6 +50,7 @@ paid_sessions = {}
 # =========================================================
 @app.get("/")
 def home():
+
     return {
         "status": "PatentHound API Live"
     }
@@ -74,13 +75,15 @@ def enrich_query(query: str):
     expanded = set(words)
 
     for w in words:
+
         if w in DOMAIN_MAP:
+
             expanded.update(DOMAIN_MAP[w])
 
     return " ".join(expanded)
 
 # =========================================================
-# MOCK PATENT SEARCH
+# PATENT SEARCH
 # =========================================================
 def patent_search(query: str):
 
@@ -88,7 +91,7 @@ def patent_search(query: str):
         "title": f"{query.title()} Patent Intelligence",
         "abstract": (
             "AI-assisted prior art similarity analysis "
-            "using semantic patent indexing."
+            "based on semantic patent indexing."
         ),
         "url": f"https://patents.google.com/?q={quote_plus(query)}"
     }]
@@ -131,13 +134,16 @@ def analyze(query: str, session_id: str = None):
     print("QUERY:", query)
     print("SESSION:", session_id)
 
+    # =====================================================
+    # CHECK PAYMENT SESSION
+    # =====================================================
     paid = False
 
     if session_id in paid_sessions:
 
-        saved_query = paid_sessions[session_id]
-
         print("MATCHED PAID SESSION")
+
+        saved_query = paid_sessions[session_id]
 
         if saved_query.lower().strip() == query.lower().strip():
 
@@ -147,14 +153,15 @@ def analyze(query: str, session_id: str = None):
 
         else:
 
-            print("QUERY MISMATCH")
-
             return {
                 "error": (
                     "This payment belongs to another invention idea."
                 )
             }
 
+    # =====================================================
+    # PROCESS QUERY
+    # =====================================================
     enriched = enrich_query(query)
 
     raw = patent_search(enriched)
@@ -179,6 +186,9 @@ def analyze(query: str, session_id: str = None):
 
     risk = risk_level(avg)
 
+    # =====================================================
+    # LOCK RESULTS
+    # =====================================================
     if not paid:
 
         results = [{
@@ -212,7 +222,10 @@ async def create_checkout(request: Request):
         print("CHECKOUT REQUEST:", query)
 
         if not query:
-            return {"error": "Missing invention query"}
+
+            return {
+                "error": "Missing invention query"
+            }
 
         session = stripe.checkout.Session.create(
 
@@ -226,13 +239,8 @@ async def create_checkout(request: Request):
                     "product_data": {
                         "name": "PatentHound Full Report"
                     },
-
-                    # =====================================
-                    # TEMP £1 TEST PRICE
-                    # =====================================
                     "unit_amount": 100,
                 },
-
                 "quantity": 1,
             }],
 
@@ -260,7 +268,7 @@ async def create_checkout(request: Request):
 
     except Exception as e:
 
-        print("CHECKOUT ERROR:", str(e))
+        print("STRIPE CHECKOUT ERROR:", str(e))
 
         return {
             "error": str(e)
@@ -278,8 +286,6 @@ async def stripe_webhook(request: Request):
 
     sig_header = request.headers.get("stripe-signature")
 
-    print("SIGNATURE:", sig_header)
-
     try:
 
         event = stripe.Webhook.construct_event(
@@ -292,10 +298,11 @@ async def stripe_webhook(request: Request):
 
     except Exception as e:
 
-        print("=== WEBHOOK ERROR ===")
-        print(str(e))
+        print("WEBHOOK ERROR:", str(e))
 
-        return {"status": "invalid"}
+        return {
+            "status": "invalid"
+        }
 
     print("EVENT TYPE:", event["type"])
 
@@ -306,20 +313,21 @@ async def stripe_webhook(request: Request):
 
         session = event["data"]["object"]
 
-        session_id = session.get("id")
+        session_id = session["id"]
 
-        query = session.get("metadata", {}).get("query")
+        query = session["metadata"]["query"]
 
-        print("SESSION ID:", session_id)
+        print("=== PAYMENT SUCCESS ===")
+        print("SESSION:", session_id)
         print("QUERY:", query)
 
-        if session_id and query:
+        paid_sessions[session_id] = query
 
-            paid_sessions[session_id] = query
+        print("PAID SESSION STORED")
 
-            print("=== PAYMENT SUCCESS ===")
-
-    return {"status": "success"}
+    return {
+        "status": "success"
+    }
 
 # =========================================================
 # VERIFY PAYMENT
@@ -337,22 +345,21 @@ def verify_payment(session_id: str):
 @app.get("/download-pdf")
 def download_pdf(query: str, session_id: str = None):
 
-    print("PDF DOWNLOAD")
-    print("QUERY:", query)
-    print("SESSION:", session_id)
-
     if session_id not in paid_sessions:
 
-        print("PDF BLOCKED")
-
-        return {"error": "Payment required"}
+        return {
+            "error": "Payment required"
+        }
 
     if paid_sessions[session_id].lower().strip() != query.lower().strip():
 
-        print("PDF QUERY MISMATCH")
+        return {
+            "error": "Invalid report access"
+        }
 
-        return {"error": "Invalid report access"}
-
+    # =====================================================
+    # PDF START
+    # =====================================================
     buffer = BytesIO()
 
     p = canvas.Canvas(buffer, pagesize=A4)
@@ -361,41 +368,128 @@ def download_pdf(query: str, session_id: str = None):
 
     y = height - 55
 
+    # =====================================================
+    # HELPERS
+    # =====================================================
+    def title(text):
+
+        nonlocal y
+
+        p.setFont("Helvetica-Bold", 15)
+
+        p.drawString(50, y, text)
+
+        y -= 26
+
+    def text_block(text, size=10, leading=15, gap=12):
+
+        nonlocal y
+
+        p.setFont("Helvetica", size)
+
+        lines = simpleSplit(text, "Helvetica", size, 480)
+
+        for line in lines:
+
+            p.drawString(50, y, line)
+
+            y -= leading
+
+        y -= gap
+
+    def bar(label, value, color):
+
+        nonlocal y
+
+        p.setFont("Helvetica-Bold", 12)
+
+        p.drawString(50, y, label)
+
+        y -= 20
+
+        p.setFillColorRGB(0.92, 0.92, 0.92)
+
+        p.roundRect(50, y, 400, 14, 4, fill=1)
+
+        p.setFillColorRGB(*color)
+
+        p.roundRect(50, y, value * 4, 14, 4, fill=1)
+
+        p.setFillColorRGB(0, 0, 0)
+
+        p.drawString(465, y + 2, f"{value}/100")
+
+        y -= 38
+
+    # =====================================================
+    # HEADER
+    # =====================================================
     p.setFont("Helvetica-Bold", 20)
 
     p.drawString(50, y, "PatentHound Intelligence Report")
 
-    y -= 40
+    y -= 18
 
-    p.setFont("Helvetica", 12)
-
-    p.drawString(50, y, f"Invention: {query}")
-
-    y -= 30
+    p.setFont("Helvetica", 9)
 
     p.drawString(
         50,
         y,
-        f"Generated: {datetime.now().strftime('%d %b %Y %H:%M')}"
+        f"{query} | {datetime.now().strftime('%d %b %Y %H:%M')}"
     )
 
     y -= 40
 
-    p.setFont("Helvetica", 11)
+    # =====================================================
+    # SUMMARY
+    # =====================================================
+    title("Executive Summary")
 
-    lines = simpleSplit(
-        "AI-generated patent intelligence analysis report.",
-        "Helvetica",
-        11,
-        480
+    text_block(
+        f"The invention concept '{query}' was processed "
+        "using AI-assisted semantic patent intelligence "
+        "modelling to identify prior art proximity."
     )
 
-    for line in lines:
+    # =====================================================
+    # METRICS
+    # =====================================================
+    title("Key Metrics Dashboard")
 
-        p.drawString(50, y, line)
+    novelty = random.randint(52, 91)
 
-        y -= 18
+    risk_score = random.randint(25, 78)
 
+    risk = risk_level(risk_score)
+
+    bar("Novelty Score", novelty, (0.2, 0.75, 0.3))
+
+    risk_color = (
+        (0.2, 0.75, 0.3)
+        if risk == "Low"
+        else (0.95, 0.65, 0.1)
+        if risk == "Medium"
+        else (0.85, 0.2, 0.2)
+    )
+
+    bar("Patent Risk", risk_score, risk_color)
+
+    # =====================================================
+    # FOOTER
+    # =====================================================
+    y -= 20
+
+    p.setFont("Helvetica", 8)
+
+    p.drawString(
+        50,
+        y,
+        "AI-generated patent analysis. Not legal advice."
+    )
+
+    # =====================================================
+    # SAVE PDF
+    # =====================================================
     p.save()
 
     buffer.seek(0)

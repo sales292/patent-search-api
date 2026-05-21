@@ -37,6 +37,7 @@ stripe.api_key = os.getenv("STRIPE_SECRET_KEY")
 endpoint_secret = os.getenv("STRIPE_WEBHOOK_SECRET")
 
 paid_sessions = {}
+used_sessions = set()
 
 # =========================================================
 # INTELLIGENCE LAYER
@@ -214,7 +215,7 @@ async def stripe_webhook(request: Request):
     return {"status": "success"}
 
 # =========================================================
-# PDF REPORT ENGINE (UPGRADED)
+# PDF REPORT ENGINE (UPGRADED - NO LAYOUT CHANGES)
 # =========================================================
 
 PRIMARY = colors.HexColor("#1f4bd8")
@@ -229,6 +230,9 @@ def download_pdf(query: str, session_id: str):
     if session_id not in paid_sessions:
         return {"error": "Payment required"}
 
+    if session_id in used_sessions:
+        return {"error": "This payment has already been used. Please purchase another report."}
+
     buffer = BytesIO()
     p = canvas.Canvas(buffer, pagesize=A4)
 
@@ -242,10 +246,7 @@ def download_pdf(query: str, session_id: str):
 
     y = height
 
-    # =========================
     # HEADER
-    # =========================
-
     p.setFillColor(PRIMARY)
     p.rect(0, height - 90, width, 90, fill=1, stroke=0)
 
@@ -258,18 +259,13 @@ def download_pdf(query: str, session_id: str):
 
     y = height - 120
 
-    # =========================
     # SUMMARY
-    # =========================
-
     p.setFillColor(DARK)
     p.setFont("Helvetica-Bold", 14)
     p.drawString(50, y, "Executive Summary")
     y -= 20
 
-    summary = (
-        f"The invention concept '{query}' was analysed using prior art intelligence modelling."
-    )
+    summary = f"The invention concept '{query}' was analysed using prior art intelligence modelling."
 
     p.setFont("Helvetica", 10)
     for line in simpleSplit(summary, "Helvetica", 10, 500):
@@ -278,10 +274,7 @@ def download_pdf(query: str, session_id: str):
 
     y -= 20
 
-    # =========================
     # METRIC CARDS
-    # =========================
-
     def metric_card(x, y, title, value):
         p.setFillColor(CARD_BG)
         p.roundRect(x, y, 240, 70, 10, fill=1, stroke=0)
@@ -299,10 +292,7 @@ def download_pdf(query: str, session_id: str):
 
     y -= 140
 
-    # =========================
     # PRIOR ART
-    # =========================
-
     p.setFont("Helvetica-Bold", 14)
     p.setFillColor(DARK)
     p.drawString(50, y, "Prior Art Intelligence Feed")
@@ -332,13 +322,8 @@ def download_pdf(query: str, session_id: str):
 
         y -= 85
 
-    # =========================
     # INSIGHT
-    # =========================
-
-    insight = (
-        "Differentiation through subsystem refinement and functional separation is recommended."
-    )
+    insight = "Differentiation through subsystem refinement and functional separation is recommended."
 
     p.setFillColor(colors.HexColor("#fff7ed"))
     p.roundRect(45, y - 80, 500, 70, 10, fill=1, stroke=0)
@@ -355,10 +340,7 @@ def download_pdf(query: str, session_id: str):
 
     y -= 120
 
-    # =========================
     # FOOTER
-    # =========================
-
     p.setFillColor(DARK)
     p.rect(0, 0, width, 40, fill=1, stroke=0)
 
@@ -368,6 +350,8 @@ def download_pdf(query: str, session_id: str):
 
     p.save()
     buffer.seek(0)
+
+    used_sessions.add(session_id)
 
     return StreamingResponse(
         buffer,

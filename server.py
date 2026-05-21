@@ -179,7 +179,7 @@ async def create_checkout(request: Request):
             "price_data": {
                 "currency": "gbp",
                 "product_data": {"name": "PatentHound Full Report"},
-                "unit_amount": 899,
+                "unit_amount": 100,
             },
             "quantity": 1
         }],
@@ -338,7 +338,30 @@ def download_pdf(query: str, session_id: str):
     for i, line in enumerate(simpleSplit(insight, "Helvetica", 9, 460)):
         p.drawString(55, y - 45 - (i * 12), line)
 
-    y -= 120
+    y -= 110
+
+    # RECOMMENDED ACTIONS
+    p.setFillColor(colors.HexColor("#fff7ed"))
+    p.roundRect(45, y - 100, 500, 90, 10, fill=1, stroke=0)
+
+    p.setFillColor(DARK)
+    p.setFont("Helvetica-Bold", 12)
+    p.drawString(55, y - 25, "Recommended Actions")
+
+    p.setFillColor(TEXT_GREY)
+    p.setFont("Helvetica", 9)
+
+    actions = [
+        "• Conduct attorney-level prior art validation",
+        "• Review structural differentiation opportunities",
+        "• Explore provisional filing pathways",
+        "• Map potential competitor claim overlap"
+    ]
+
+    for i, action in enumerate(actions):
+        p.drawString(55, y - 45 - (i * 12), action)
+
+    y -= 130
 
     # FOOTER
     p.setFillColor(DARK)

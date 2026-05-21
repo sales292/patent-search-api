@@ -101,9 +101,9 @@ def extract_terms(query: str):
 
     if not selected:
         selected = [
-            f"{query} mechanical system architecture",
-            f"{query} control framework design",
-            f"{query} adaptive engineering platform"
+            "Mobile Device Housing Assembly",
+            "Protective Display Frame System",
+            "Modular Accessory Mounting Structure"
         ]
 
     return random.sample(selected, k=min(3, len(selected)))

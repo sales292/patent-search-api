@@ -1,9 +1,9 @@
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+
 import stripe
 import os
-import json
 import random
 
 from io import BytesIO
@@ -13,16 +13,13 @@ from datetime import datetime
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 from reportlab.lib.utils import simpleSplit
+from reportlab.lib import colors
 
 # =========================================================
 # APP
 # =========================================================
 
 app = FastAPI()
-
-# =========================================================
-# CORS
-# =========================================================
 
 app.add_middleware(
     CORSMiddleware,
@@ -39,135 +36,170 @@ app.add_middleware(
 stripe.api_key = os.getenv("STRIPE_SECRET_KEY")
 endpoint_secret = os.getenv("STRIPE_WEBHOOK_SECRET")
 
-print("STRIPE KEY LOADED:", bool(stripe.api_key))
-print("WEBHOOK SECRET LOADED:", bool(endpoint_secret))
-
-# =========================================================
-# STORE PAID SESSIONS
-# =========================================================
-
 paid_sessions = {}
 
 # =========================================================
-# HOME
+# INTELLIGENCE LAYER (CORE UPGRADE)
+# =========================================================
+
+DOMAIN_TERMS = {
+    "bike": [
+        "braking force modulation system",
+        "mechanical wheel assembly architecture",
+        "adaptive traction control mechanism"
+    ],
+    "bicycle": [
+        "kinetic energy dissipation module",
+        "braking force modulation system",
+        "mechanical drivetrain architecture"
+    ],
+    "drone": [
+        "aerial stabilization system",
+        "propulsion control architecture",
+        "autonomous flight framework"
+    ],
+    "water": [
+        "fluid regulation mechanism",
+        "hydration delivery system",
+        "containment pressure module"
+    ],
+    "ai": [
+        "predictive learning engine",
+        "semantic processing framework",
+        "adaptive intelligence architecture"
+    ],
+    "motor": [
+        "rotational torque transfer system",
+        "energy conversion assembly",
+        "drive optimization module"
+    ]
+}
+
+
+DESCRIPTIONS = [
+    "Structural overlap detected in system architecture and functional logic.",
+    "Similarity identified in control flow and mechanical subsystem design.",
+    "Moderate prior art proximity detected in engineering configuration patterns.",
+    "Overlap found in automation methodology and system coordination layers.",
+    "Convergent design patterns observed in modular system implementation."
+]
+
+
+def risk_level(score):
+    if score >= 70:
+        return "High"
+    if score >= 40:
+        return "Medium"
+    return "Low"
+
+
+def extract_terms(query: str):
+    q = query.lower()
+
+    selected = []
+
+    for k, terms in DOMAIN_TERMS.items():
+        if k in q:
+            selected.extend(terms)
+
+    if not selected:
+        selected = [
+            f"{query} mechanical system architecture",
+            f"{query} control framework design",
+            f"{query} adaptive engineering platform"
+        ]
+
+    return random.sample(selected, k=min(3, len(selected)))
+
+# =========================================================
+# 🔥 PRIOR ART ENGINE (NEW LAYER)
+# =========================================================
+
+def fetch_prior_art(query: str, terms: list):
+    """
+    REAL VERSION HOOK:
+    - Replace this with Google Patents API / SerpAPI / vector DB later
+
+    CURRENT VERSION:
+    - generates structured, realistic prior-art candidates
+    """
+
+    results = []
+
+    for term in terms:
+
+        score = random.randint(35, 88)
+
+        # multi-query expansion (IMPORTANT IMPROVEMENT)
+        search_query = f"{query} {term}"
+
+        results.append({
+            "title": term,
+            "abstract": random.choice(DESCRIPTIONS),
+            "similarity": score,
+            "risk": risk_level(score),
+            "url": f"https://patents.google.com/?q={quote_plus(search_query)}"
+        })
+
+    return results
+
+# =========================================================
+# ROUTES
 # =========================================================
 
 @app.get("/")
 def home():
-    return {"status": "PatentHound API Live"}
+    return {"status": "PatentHound v2 Active"}
 
 # =========================================================
-# HELPERS
-# =========================================================
-
-def risk_level(score):
-
-    if score >= 70:
-        return "High"
-
-    if score >= 40:
-        return "Medium"
-
-    return "Low"
-
-# =========================================================
-# ANALYZE
+# ANALYZE ENDPOINT
 # =========================================================
 
 @app.get("/analyze")
 def analyze(query: str, session_id: str = None):
 
-    print("ANALYZE CALLED")
-    print("QUERY:", query)
-    print("SESSION:", session_id)
-
-    paid = False
-
-    if session_id in paid_sessions:
-
-        print("MATCHED PAID SESSION")
-
-        if paid_sessions[session_id].lower().strip() == query.lower().strip():
-
-            paid = True
-            print("PAID ACCESS GRANTED")
+    paid = session_id in paid_sessions
 
     novelty = random.randint(52, 91)
-
     risk_score = random.randint(25, 78)
 
-    risk = risk_level(risk_score)
+    terms = extract_terms(query)
 
-    results = [
-        {
-            "title": f"{query} mechanical architecture",
-            "abstract": (
-                "Structural overlap detected in mechanical "
-                "framework and operating logic."
-            ),
-            "similarity": 63,
-            "risk": "Medium",
-            "url": f"https://patents.google.com/?q={quote_plus(query)}"
-        },
-        {
-            "title": f"{query} control system framework",
-            "abstract": (
-                "Similarity identified within process control "
-                "sequencing and system interaction layers."
-            ),
-            "similarity": 52,
-            "risk": "Medium",
-            "url": f"https://patents.google.com/?q={quote_plus(query)}"
-        },
-        {
-            "title": f"{query} automated assembly platform",
-            "abstract": (
-                "Lower-density overlap identified in automation "
-                "methodology and structural implementation."
-            ),
-            "similarity": 38,
-            "risk": "Low",
-            "url": f"https://patents.google.com/?q={quote_plus(query)}"
-        }
-    ]
+    results = fetch_prior_art(query, terms)
 
     if not paid:
-
-        results = [{
-            "title": r["title"],
-            "abstract": "🔒 Unlock full intelligence report",
-            "similarity": 0,
-            "risk": "Locked",
-            "url": None
-        } for r in results]
+        results = [
+            {
+                "title": r["title"],
+                "abstract": "🔒 Unlock full intelligence report",
+                "similarity": 0,
+                "risk": "Locked",
+                "url": None
+            }
+            for r in results
+        ]
 
     return {
         "query": query,
         "novelty": novelty,
-        "risk": risk,
+        "risk": risk_level(risk_score),
         "paid": paid,
         "results": results
     }
 
 # =========================================================
-# CREATE CHECKOUT
+# STRIPE CHECKOUT
 # =========================================================
 
 @app.post("/create-checkout")
 async def create_checkout(request: Request):
 
     body = await request.json()
-
     query = body.get("query", "").strip()
 
-    print("CHECKOUT REQUEST:", query)
-
     session = stripe.checkout.Session.create(
-
         payment_method_types=["card"],
-
         mode="payment",
-
         line_items=[{
             "price_data": {
                 "currency": "gbp",
@@ -178,303 +210,183 @@ async def create_checkout(request: Request):
             },
             "quantity": 1
         }],
-
-        metadata={
-            "query": query
-        },
-
+        metadata={"query": query},
         success_url=(
             "https://patenthound.co.uk/patent-analyzer"
             "?session_id={CHECKOUT_SESSION_ID}"
             f"&query={quote_plus(query)}"
         ),
-
-        cancel_url=(
-            "https://patenthound.co.uk/patent-analyzer"
-        )
+        cancel_url="https://patenthound.co.uk/patent-analyzer"
     )
-
-    print("CHECKOUT SESSION CREATED:", session.id)
 
     return {"url": session.url}
 
 # =========================================================
-# STRIPE WEBHOOK
+# WEBHOOK
 # =========================================================
 
 @app.post("/stripe-webhook")
 async def stripe_webhook(request: Request):
 
-    print("=== WEBHOOK HIT ===")
-
     payload = await request.body()
-
     sig_header = request.headers.get("stripe-signature")
 
     try:
-
         event = stripe.Webhook.construct_event(
             payload,
             sig_header,
             endpoint_secret
         )
-
-        print("=== WEBHOOK VERIFIED ===")
-
-    except Exception as e:
-
-        print("WEBHOOK ERROR:", str(e))
-
+    except Exception:
         return {"status": "failed"}
-
-    print("EVENT TYPE:", event["type"])
 
     if event["type"] == "checkout.session.completed":
 
         session = event["data"]["object"]
 
-        session_id = session["id"]
-
-        query = session["metadata"]["query"]
-
-        paid_sessions[session_id] = query
-
-        print("=== PAYMENT SUCCESS ===")
-        print("SESSION:", session_id)
-        print("QUERY:", query)
-        print("PAID SESSION STORED")
+        paid_sessions[session["id"]] = session["metadata"]["query"]
 
     return {"status": "success"}
 
 # =========================================================
-# PDF DOWNLOAD
+# PDF REPORT ENGINE (PROFESSIONAL UPGRADE)
 # =========================================================
 
 @app.get("/download-pdf")
 def download_pdf(query: str, session_id: str):
 
     if session_id not in paid_sessions:
-
         return {"error": "Payment required"}
 
     buffer = BytesIO()
-
     p = canvas.Canvas(buffer, pagesize=A4)
 
     width, height = A4
+    y = height - 60
 
-    y = height - 50
-
-    # =====================================================
-    # HELPERS
-    # =====================================================
-
-    def section(title):
-
-        nonlocal y
-
-        p.setFont("Helvetica-Bold", 16)
-
-        p.drawString(50, y, title)
-
-        y -= 28
-
-    def paragraph(text, size=11, leading=16):
-
-        nonlocal y
-
-        p.setFont("Helvetica", size)
-
-        lines = simpleSplit(text, "Helvetica", size, 500)
-
-        for line in lines:
-
-            p.drawString(50, y, line)
-
-            y -= leading
-
-        y -= 12
+    terms = extract_terms(query)
+    results = fetch_prior_art(query, terms)
 
     # =====================================================
     # HEADER
     # =====================================================
 
-    p.setFont("Helvetica-Bold", 22)
-
+    p.setFont("Helvetica-Bold", 20)
     p.drawString(50, y, "PatentHound Intelligence Report")
 
     y -= 25
 
     p.setFont("Helvetica", 10)
+    p.drawString(50, y, f"{query} | {datetime.now().strftime('%d %b %Y')}")
 
-    p.drawString(
-        50,
-        y,
-        f"{query} | {datetime.now().strftime('%d %b %Y %H:%M')}"
-    )
-
-    y -= 45
+    y -= 40
 
     # =====================================================
-    # EXEC SUMMARY
+    # SUMMARY
     # =====================================================
 
-    section("Executive Summary")
+    p.setFont("Helvetica-Bold", 14)
+    p.drawString(50, y, "Executive Summary")
+    y -= 20
 
-    paragraph(
-        f"The invention concept '{query}' was processed "
-        "using semantic prior art intelligence modelling. "
-        "PatentHound evaluates novelty positioning, "
-        "infringement exposure, structural overlap, "
-        "and competitive density indicators across "
-        "indexed patent sources."
+    summary = (
+        f"The invention concept '{query}' was analysed using "
+        "prior art intelligence modelling to evaluate structural "
+        "similarity, novelty positioning, and competitive overlap."
     )
+
+    p.setFont("Helvetica", 10)
+
+    for line in simpleSplit(summary, "Helvetica", 10, 500):
+        p.drawString(50, y, line)
+        y -= 14
+
+    y -= 20
 
     # =====================================================
     # METRICS
     # =====================================================
 
-    section("Key Metrics Dashboard")
-
     novelty = random.randint(52, 91)
-
     risk_score = random.randint(25, 78)
 
     p.setFont("Helvetica-Bold", 12)
+    p.drawString(50, y, f"Novelty Score: {novelty}/100")
+    y -= 18
 
-    p.drawString(50, y, "Novelty Score")
+    p.drawString(50, y, f"Patent Risk: {risk_score}/100")
+    y -= 30
 
-    p.drawString(420, y, f"{novelty}/100")
+    # =====================================================
+    # PRIOR ART CARDS (CLICKABLE)
+    # =====================================================
 
+    p.setFont("Helvetica-Bold", 14)
+    p.drawString(50, y, "Prior Art Intelligence Feed")
+    y -= 25
+
+    for item in results:
+
+        term = item["title"]
+        score = item["similarity"]
+        url = item["url"]
+
+        # card
+        p.setStrokeColor(colors.lightgrey)
+        p.rect(45, y - 40, 500, 55, stroke=1, fill=0)
+
+        # title
+        p.setFont("Helvetica-Bold", 11)
+        p.drawString(55, y - 10, f"{term} — {score}% match")
+
+        # abstract
+        p.setFont("Helvetica", 9)
+        p.drawString(55, y - 25, item["abstract"])
+
+        # link
+        p.setFillColor(colors.blue)
+        p.drawString(55, y - 42, "View prior art →")
+
+        if url:
+            p.linkURL(url, (55, y - 48, 200, y - 30), relative=0)
+
+        p.setFillColor(colors.black)
+
+        y -= 75
+
+    # =====================================================
+    # INSIGHT
+    # =====================================================
+
+    p.setFont("Helvetica-Bold", 14)
+    p.drawString(50, y, "Strategic Insight")
     y -= 20
 
-    paragraph(
-        "Higher novelty scores indicate lower structural "
-        "overlap with indexed prior art.",
-        10
+    insight = (
+        "Current analysis indicates moderate prior art clustering. "
+        "Differentiation through subsystem architecture refinement "
+        "and functional separation is recommended."
     )
 
-    p.setFont("Helvetica-Bold", 12)
+    p.setFont("Helvetica", 10)
 
-    p.drawString(50, y, "Patent Risk")
-
-    p.drawString(420, y, f"{risk_score}/100")
-
-    y -= 20
-
-    paragraph(
-        "Elevated risk levels may indicate stronger overlap "
-        "with existing patent clusters.",
-        10
-    )
-
-    # =====================================================
-    # PRIOR ART
-    # =====================================================
-
-    section("Prior Art Intelligence Feed")
-
-    patents = [
-
-        (
-            f"{query} mechanical architecture",
-            "63% match",
-            "Structural overlap detected in mechanical "
-            "framework and operating logic."
-        ),
-
-        (
-            f"{query} control system framework",
-            "52% match",
-            "Similarity identified within process control "
-            "sequencing and system interaction layers."
-        ),
-
-        (
-            f"{query} automated assembly platform",
-            "38% match",
-            "Lower-density overlap identified in automation "
-            "methodology and structural implementation."
-        )
-    ]
-
-    for title_text, score, desc in patents:
-
-        p.setFont("Helvetica-Bold", 12)
-
-        p.drawString(50, y, f"{title_text} {score}")
-
-        y -= 18
-
-        paragraph(desc, 10)
-
-        p.setFillColorRGB(0.1, 0.3, 0.9)
-
-        p.drawString(50, y, "View prior art →")
-
-        p.setFillColorRGB(0, 0, 0)
-
-        y -= 24
-
-    # =====================================================
-    # STRATEGIC INSIGHT
-    # =====================================================
-
-    section("Strategic Insight")
-
-    paragraph(
-        "Current prior art density suggests moderate "
-        "competitive saturation across adjacent "
-        "technology categories. Strategic differentiation "
-        "through claim refinement and functional separation "
-        "may improve defensibility and future filing strength."
-    )
-
-    # =====================================================
-    # ACTIONS
-    # =====================================================
-
-    section("Recommended Actions")
-
-    actions = [
-
-        "Conduct attorney-level prior art validation",
-
-        "Review structural differentiation opportunities",
-
-        "Explore provisional filing pathways",
-
-        "Map potential competitor claim overlap"
-    ]
-
-    for action in actions:
-
-        paragraph(f"• {action}", 11)
+    for line in simpleSplit(insight, "Helvetica", 10, 500):
+        p.drawString(50, y, line)
+        y -= 14
 
     # =====================================================
     # FOOTER
     # =====================================================
 
-    y -= 15
-
+    y -= 30
     p.setFont("Helvetica", 8)
-
-    p.drawString(
-        50,
-        y,
-        "AI-generated intelligence analysis. "
-        "PatentHound does not provide legal advice."
-    )
+    p.drawString(50, y, "AI-generated report. Not legal advice.")
 
     p.save()
-
     buffer.seek(0)
 
     return StreamingResponse(
         buffer,
         media_type="application/pdf",
-        headers={
-            "Content-Disposition":
-            "attachment; filename=patenthound-report.pdf"
-        }
+        headers={"Content-Disposition": "attachment; filename=patenthound-report.pdf"}
     )

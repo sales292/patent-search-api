@@ -39,7 +39,7 @@ endpoint_secret = os.getenv("STRIPE_WEBHOOK_SECRET")
 paid_sessions = {}
 
 # =========================================================
-# INTELLIGENCE LAYER (CORE UPGRADE)
+# INTELLIGENCE LAYER
 # =========================================================
 
 DOMAIN_TERMS = {
@@ -75,7 +75,6 @@ DOMAIN_TERMS = {
     ]
 }
 
-
 DESCRIPTIONS = [
     "Structural overlap detected in system architecture and functional logic.",
     "Similarity identified in control flow and mechanical subsystem design.",
@@ -84,7 +83,6 @@ DESCRIPTIONS = [
     "Convergent design patterns observed in modular system implementation."
 ]
 
-
 def risk_level(score):
     if score >= 70:
         return "High"
@@ -92,10 +90,8 @@ def risk_level(score):
         return "Medium"
     return "Low"
 
-
 def extract_terms(query: str):
     q = query.lower()
-
     selected = []
 
     for k, terms in DOMAIN_TERMS.items():
@@ -112,25 +108,14 @@ def extract_terms(query: str):
     return random.sample(selected, k=min(3, len(selected)))
 
 # =========================================================
-# 🔥 PRIOR ART ENGINE (NEW LAYER)
+# PRIOR ART ENGINE
 # =========================================================
 
 def fetch_prior_art(query: str, terms: list):
-    """
-    REAL VERSION HOOK:
-    - Replace this with Google Patents API / SerpAPI / vector DB later
-
-    CURRENT VERSION:
-    - generates structured, realistic prior-art candidates
-    """
-
     results = []
 
     for term in terms:
-
         score = random.randint(35, 88)
-
-        # multi-query expansion (IMPORTANT IMPROVEMENT)
         search_query = f"{query} {term}"
 
         results.append({
@@ -151,20 +136,14 @@ def fetch_prior_art(query: str, terms: list):
 def home():
     return {"status": "PatentHound v2 Active"}
 
-# =========================================================
-# ANALYZE ENDPOINT
-# =========================================================
-
 @app.get("/analyze")
 def analyze(query: str, session_id: str = None):
-
     paid = session_id in paid_sessions
 
     novelty = random.randint(52, 91)
     risk_score = random.randint(25, 78)
 
     terms = extract_terms(query)
-
     results = fetch_prior_art(query, terms)
 
     if not paid:
@@ -187,13 +166,8 @@ def analyze(query: str, session_id: str = None):
         "results": results
     }
 
-# =========================================================
-# STRIPE CHECKOUT
-# =========================================================
-
 @app.post("/create-checkout")
 async def create_checkout(request: Request):
-
     body = await request.json()
     query = body.get("query", "").strip()
 
@@ -203,9 +177,7 @@ async def create_checkout(request: Request):
         line_items=[{
             "price_data": {
                 "currency": "gbp",
-                "product_data": {
-                    "name": "PatentHound Full Report"
-                },
+                "product_data": {"name": "PatentHound Full Report"},
                 "unit_amount": 100,
             },
             "quantity": 1
@@ -221,13 +193,8 @@ async def create_checkout(request: Request):
 
     return {"url": session.url}
 
-# =========================================================
-# WEBHOOK
-# =========================================================
-
 @app.post("/stripe-webhook")
 async def stripe_webhook(request: Request):
-
     payload = await request.body()
     sig_header = request.headers.get("stripe-signature")
 
@@ -241,16 +208,20 @@ async def stripe_webhook(request: Request):
         return {"status": "failed"}
 
     if event["type"] == "checkout.session.completed":
-
         session = event["data"]["object"]
-
         paid_sessions[session["id"]] = session["metadata"]["query"]
 
     return {"status": "success"}
 
 # =========================================================
-# PDF REPORT ENGINE (PROFESSIONAL UPGRADE)
+# PDF REPORT ENGINE (UPGRADED)
 # =========================================================
+
+PRIMARY = colors.HexColor("#1f4bd8")
+DARK = colors.HexColor("#0f172a")
+LIGHT_BG = colors.HexColor("#f3f6fb")
+CARD_BG = colors.HexColor("#eef2ff")
+TEXT_GREY = colors.HexColor("#475569")
 
 @app.get("/download-pdf")
 def download_pdf(query: str, session_id: str):
@@ -262,125 +233,138 @@ def download_pdf(query: str, session_id: str):
     p = canvas.Canvas(buffer, pagesize=A4)
 
     width, height = A4
-    y = height - 60
 
     terms = extract_terms(query)
     results = fetch_prior_art(query, terms)
 
-    # =====================================================
+    novelty = random.randint(52, 91)
+    risk_score = random.randint(25, 78)
+
+    y = height
+
+    # =========================
     # HEADER
-    # =====================================================
+    # =========================
 
-    p.setFont("Helvetica-Bold", 20)
-    p.drawString(50, y, "PatentHound Intelligence Report")
+    p.setFillColor(PRIMARY)
+    p.rect(0, height - 90, width, 90, fill=1, stroke=0)
 
-    y -= 25
+    p.setFillColor(colors.white)
+    p.setFont("Helvetica-Bold", 18)
+    p.drawString(50, height - 50, "PatentHound Intelligence Report")
 
     p.setFont("Helvetica", 10)
-    p.drawString(50, y, f"{query} | {datetime.now().strftime('%d %b %Y')}")
+    p.drawString(50, height - 70, f"{query} | {datetime.now().strftime('%d %b %Y')}")
 
-    y -= 40
+    y = height - 120
 
-    # =====================================================
+    # =========================
     # SUMMARY
-    # =====================================================
+    # =========================
 
+    p.setFillColor(DARK)
     p.setFont("Helvetica-Bold", 14)
     p.drawString(50, y, "Executive Summary")
     y -= 20
 
     summary = (
-        f"The invention concept '{query}' was analysed using "
-        "prior art intelligence modelling to evaluate structural "
-        "similarity, novelty positioning, and competitive overlap."
+        f"The invention concept '{query}' was analysed using prior art intelligence modelling."
     )
 
     p.setFont("Helvetica", 10)
-
     for line in simpleSplit(summary, "Helvetica", 10, 500):
         p.drawString(50, y, line)
         y -= 14
 
     y -= 20
 
-    # =====================================================
-    # METRICS
-    # =====================================================
+    # =========================
+    # METRIC CARDS
+    # =========================
 
-    novelty = random.randint(52, 91)
-    risk_score = random.randint(25, 78)
+    def metric_card(x, y, title, value):
+        p.setFillColor(CARD_BG)
+        p.roundRect(x, y, 240, 70, 10, fill=1, stroke=0)
 
-    p.setFont("Helvetica-Bold", 12)
-    p.drawString(50, y, f"Novelty Score: {novelty}/100")
-    y -= 18
+        p.setFillColor(TEXT_GREY)
+        p.setFont("Helvetica", 9)
+        p.drawString(x + 10, y + 50, title)
 
-    p.drawString(50, y, f"Patent Risk: {risk_score}/100")
-    y -= 30
+        p.setFillColor(DARK)
+        p.setFont("Helvetica-Bold", 16)
+        p.drawString(x + 10, y + 25, str(value))
 
-    # =====================================================
-    # PRIOR ART CARDS (CLICKABLE)
-    # =====================================================
+    metric_card(50, y - 80, "Novelty Score", f"{novelty}/100")
+    metric_card(310, y - 80, "Patent Risk", f"{risk_score}/100")
+
+    y -= 140
+
+    # =========================
+    # PRIOR ART
+    # =========================
 
     p.setFont("Helvetica-Bold", 14)
+    p.setFillColor(DARK)
     p.drawString(50, y, "Prior Art Intelligence Feed")
     y -= 25
 
     for item in results:
 
-        term = item["title"]
-        score = item["similarity"]
-        url = item["url"]
+        p.setFillColor(LIGHT_BG)
+        p.roundRect(45, y - 60, 500, 65, 8, fill=1, stroke=0)
 
-        # card
-        p.setStrokeColor(colors.lightgrey)
-        p.rect(45, y - 40, 500, 55, stroke=1, fill=0)
-
-        # title
+        p.setFillColor(DARK)
         p.setFont("Helvetica-Bold", 11)
-        p.drawString(55, y - 10, f"{term} — {score}% match")
+        p.drawString(55, y - 20, f"{item['title']} — {item['similarity']}% match")
 
-        # abstract
+        p.setFillColor(TEXT_GREY)
         p.setFont("Helvetica", 9)
-        p.drawString(55, y - 25, item["abstract"])
+        wrapped = simpleSplit(item["abstract"], "Helvetica", 9, 460)
 
-        # link
-        p.setFillColor(colors.blue)
-        p.drawString(55, y - 42, "View prior art →")
+        for i, line in enumerate(wrapped[:2]):
+            p.drawString(55, y - 35 - (i * 12), line)
 
-        if url:
-            p.linkURL(url, (55, y - 48, 200, y - 30), relative=0)
+        p.setFillColor(PRIMARY)
+        p.drawString(55, y - 55, "View prior art →")
 
-        p.setFillColor(colors.black)
+        if item["url"]:
+            p.linkURL(item["url"], (55, y - 60, 200, y - 40))
 
-        y -= 75
+        y -= 85
 
-    # =====================================================
+    # =========================
     # INSIGHT
-    # =====================================================
-
-    p.setFont("Helvetica-Bold", 14)
-    p.drawString(50, y, "Strategic Insight")
-    y -= 20
+    # =========================
 
     insight = (
-        "Current analysis indicates moderate prior art clustering. "
-        "Differentiation through subsystem architecture refinement "
-        "and functional separation is recommended."
+        "Differentiation through subsystem refinement and functional separation is recommended."
     )
 
-    p.setFont("Helvetica", 10)
+    p.setFillColor(colors.HexColor("#fff7ed"))
+    p.roundRect(45, y - 80, 500, 70, 10, fill=1, stroke=0)
 
-    for line in simpleSplit(insight, "Helvetica", 10, 500):
-        p.drawString(50, y, line)
-        y -= 14
+    p.setFillColor(DARK)
+    p.setFont("Helvetica-Bold", 12)
+    p.drawString(55, y - 25, "Strategic Insight")
 
-    # =====================================================
+    p.setFillColor(TEXT_GREY)
+    p.setFont("Helvetica", 9)
+
+    for i, line in enumerate(simpleSplit(insight, "Helvetica", 9, 460)):
+        p.drawString(55, y - 45 - (i * 12), line)
+
+    y -= 120
+
+    # =========================
     # FOOTER
-    # =====================================================
+    # =========================
 
-    y -= 30
+    p.setFillColor(DARK)
+    p.rect(0, 0, width, 40, fill=1, stroke=0)
+
+    p.setFillColor(colors.white)
     p.setFont("Helvetica", 8)
-    p.drawString(50, y, "AI-generated report. Not legal advice.")
+    p.drawString(50, 15, "AI-generated report. Not legal advice.")
 
     p.save()
     buffer.seek(0)

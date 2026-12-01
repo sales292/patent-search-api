@@ -173,8 +173,8 @@ async def create_checkout(request: Request):
     query = body.get("query", "").strip()
 
     session = stripe.checkout.Session.create(
-        payment_method_types=["card"],
-        mode="payment",
+    allowed_payment_method_types=["card"],
+    mode="payment",
         line_items=[{
             "price_data": {
                 "currency": "gbp",

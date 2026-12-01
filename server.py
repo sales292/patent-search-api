@@ -179,7 +179,7 @@ async def create_checkout(request: Request):
             "price_data": {
                 "currency": "gbp",
                 "product_data": {"name": "PatentHound Full Report"},
-                "unit_amount": 100,
+                "unit_amount": 1599,
             },
             "quantity": 1
         }],
